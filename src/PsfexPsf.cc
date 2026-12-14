@@ -145,10 +145,10 @@ PsfexPsf::getKernel(geom::Point2D position) const
     afw::math::KernelList kernels; kernels.reserve(nbasis); // the insides of the LinearCombinationKernel
     std::vector<double>   weights; weights.reserve(nbasis);
 
-    float const vigstep = 1/_pixstep;
-    float const dx = 0.0, dy = 0.0;
+    double const vigstep = 1.0/_pixstep;
+    double const dx = 0.0, dy = 0.0;
 
-    geom::Box2I bbox = _doComputeBBox(position, geom::Point2D(0, 0));
+    geom::Box2I bbox = computeKernelBBox(position);
     afw::detection::Psf::Image kim(bbox); // a basis function image, to be copied into a FixedKernel
 
     int sampleW = bbox.getWidth();
@@ -187,23 +187,17 @@ PsfexPsf::getKernel(geom::Point2D position) const
 std::shared_ptr<afw::detection::Psf::Image>
 PsfexPsf::doComputeImage(geom::Point2D const & position,
                          afw::image::Color const & color) const {
-    return _doComputeImage(position, color, position);
+    return _doComputeImage(position, color, false);
 }
 
 std::shared_ptr<afw::detection::Psf::Image>
 PsfexPsf::doComputeKernelImage(geom::Point2D const& position,
                                afw::image::Color const& color) const
 {
-    return _doComputeImage(position, color, geom::Point2D(0, 0));
+    return _doComputeImage(position, color, true);
 }
 
-geom::Box2I PsfexPsf::doComputeBBox(geom::Point2D const & position,
-                               afw::image::Color const & color) const {
-    return _doComputeBBox(position, geom::Point2D(0, 0));
-}
-
-geom::Box2I PsfexPsf::_doComputeBBox(geom::Point2D const & position,
-                               geom::Point2D const & center) const {
+geom::Box2I PsfexPsf::doComputeBBox(geom::Point2D const& position, afw::image::Color const& color) const {
     int const w = _size[0], h = _size[1];
     int sampleW = static_cast<int>(w*_pixstep);
     int sampleH = static_cast<int>(h*_pixstep);
@@ -212,25 +206,12 @@ geom::Box2I PsfexPsf::_doComputeBBox(geom::Point2D const & position,
     if (sampleW % 2 == 0) sampleW += 1;
     if (sampleH % 2 == 0) sampleH += 1;
 
-    float dx = center[0] - static_cast<int>(center[0]);
-    float dy = center[1] - static_cast<int>(center[1]);
-
-    if (dx > 0.5) dx -= 1.0;
-    if (dy > 0.5) dy -= 1.0;
-    // N.b. center[0] - dx == (int)center[x] until we reduced dx to (-0.5, 0.5].
-    // The + 0.5 is to handle floating point imprecision in this calculation
-    geom::Box2I bbox(geom::Point2I(static_cast<int>(center[0] - dx + 0.5) - sampleW/2,
-                                             static_cast<int>(center[1] - dy + 0.5) - sampleH/2),
-                          geom::Extent2I(sampleW, sampleH));
-    return bbox;
+    return geom::Box2I(geom::Point2I(-sampleW / 2, -sampleH / 2), geom::Extent2I(sampleW, sampleH));
 }
 
-std::shared_ptr<afw::detection::Psf::Image>
-PsfexPsf::_doComputeImage(geom::Point2D const& position,
-                          afw::image::Color const& color,
-                          geom::Point2D const& center
-        ) const
-{
+std::shared_ptr<afw::detection::Psf::Image> PsfexPsf::_doComputeImage(geom::Point2D const& position,
+                                                                      afw::image::Color const& color,
+                                                                      bool isKernelImage) const {
     double pos[MAXCONTEXT];
     int const ndim = _context.size();
     if (ndim != 2) {                    // we're only handling spatial variation for now
@@ -265,15 +246,18 @@ PsfexPsf::_doComputeImage(geom::Point2D const& position,
      * We now have the image reconstructed at internal resolution; resample it onto the output resolution
      * and subpixel offset
      */
-    float const vigstep = 1/_pixstep;
-    float dx = center[0] - static_cast<int>(center[0]);
-    float dy = center[1] - static_cast<int>(center[1]);
-    if (dx > 0.5) dx -= 1.0;
-    if (dy > 0.5) dy -= 1.0;
-    //
-    // And copy it into place
-    //
-    geom::Box2I bbox = _doComputeBBox(position, center);
+    double const vigstep = 1.0/_pixstep;
+
+    double dx = 0.0;
+    double dy = 0.0;
+    geom::Box2I bbox;
+    if (isKernelImage) {
+        bbox = computeKernelBBox(position, color);
+    } else {
+        dx = lsst::afw::image::positionToIndex(position.getX(), true).second;
+        dy = lsst::afw::image::positionToIndex(position.getY(), true).second;
+        bbox = computeImageBBox(position, color);
+    }
     std::shared_ptr<afw::detection::Psf::Image> im = std::make_shared<afw::detection::Psf::Image>(bbox);
 
     int sampleW = bbox.getWidth();
@@ -591,5 +575,7 @@ PsfexPsfSerializationData PsfexPsf::getSerializationData() const {
     }
     return result;
 }
-
-}}}}
+}  // namespace psfex
+}  // namespace extensions
+}  // namespace meas
+}  // namespace lsst

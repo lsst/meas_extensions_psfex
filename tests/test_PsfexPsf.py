@@ -275,6 +275,26 @@ class SpatialModelPsfTestCase(lsst.utils.tests.TestCase):
         self.assertEqual(psf.computeBBox(pos), psf.computeKernelImage(pos).getBBox())
         self.assertEqual(psf.computeBBox(pos), psf.getKernel(pos).getBBox())
 
+        for position in (geom.Point2D(50.5, 150.5), geom.Point2D(-50.8, -150.8)):
+            with self.subTest(position=position):
+                image = psf.computeImage(position)
+                self.assertEqual(image.getBBox(), psf.computeImageBBox(position))
+                self.assertEqual(
+                    image.getBBox(),
+                    geom.Box2I.makeCenteredBox(position, image.getBBox().getDimensions()),
+                )
+                array = image.getArray()
+                box = image.getBBox()
+                xx = np.arange(box.getMinX(), box.getMaxX() + 1)
+                yy = np.arange(box.getMinY(), box.getMaxY() + 1)
+                total = array.sum()
+                self.assertFloatsAlmostEqual(
+                    array.sum(axis=0) @ xx / total, position.getX(), atol=0.1
+                )
+                self.assertFloatsAlmostEqual(
+                    array.sum(axis=1) @ yy / total, position.getY(), atol=0.1
+                )
+
     def testPsfexDeterminerTooFewGoodStars(self):
         """Test the (Psfex) psfDeterminer with too few good stars."""
         self.setupDeterminer(self.exposure)
