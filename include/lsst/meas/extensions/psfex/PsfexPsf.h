@@ -107,11 +107,12 @@ private:
     /// default ctor; needed for persistence
     explicit PsfexPsf();
 
-    /// Compute an image of the Psf at the specified position/colour, at pixel position in the output image
-    virtual std::shared_ptr<lsst::afw::detection::Psf::Image> _doComputeImage(
+    /// Compute an image of the Psf at the specified position/colour; a kernel or
+    /// a stellar stamp, according to isKernelImage.
+    std::shared_ptr<lsst::afw::detection::Psf::Image> _doComputeImage(
         lsst::geom::Point2D const & position, ///< position within the chip
         lsst::afw::image::Color const& color,      ///< colour of object
-        lsst::geom::Point2D const& center     ///< position of center of image in the output image
+        bool isKernelImage     ///< whether this is a kernel image
     ) const;
 
     /// Compute an image of the Psf at the specified position/colour, at pixel (0.0, 0.0) in the output image
@@ -131,14 +132,6 @@ private:
         lsst::geom::Point2D const & position,
         lsst::afw::image::Color const & color
     ) const override;
-
-    /// Compute bbox of either image or kernel image, depending on provided center
-    /// Does not depend on color, which is left out of parameter list to permit reuse
-    /// by doComputeBBox, doCompute[Kernel]Image, and getKernel.
-    lsst::geom::Box2I _doComputeBBox(
-        lsst::geom::Point2D const & position, ///< position within the chip
-        lsst::geom::Point2D const & center ///< center of output image. Use (0., 0.) for a kernel image
-    ) const;
 
     /// Name used in table persistence
     std::string getPersistenceName() const override;
