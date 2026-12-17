@@ -271,6 +271,13 @@ std::shared_ptr<afw::detection::Psf::Image> PsfexPsf::_doComputeImage(geom::Poin
     {
         float *pl = &sampledIm[0];
         float const sum = std::accumulate(pl, pl + sampleW*sampleH, static_cast<float>(0));
+        if (!std::isfinite(sum) || sum <= 0.0) {
+            throw LSST_EXCEPT(
+                afw::detection::InvalidPsfError,
+                str(boost::format("PSFEx model at (%g, %g) sums to %g.")
+                    % position.getX() % position.getY() % sum)
+            );
+        }
         for (int y = 0; y != sampleH; ++y) {
             for (int x = 0; x != sampleW; ++x) {
                 (*im)(x, y) = *pl++/sum;

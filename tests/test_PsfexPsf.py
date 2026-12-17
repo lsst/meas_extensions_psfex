@@ -401,6 +401,40 @@ class SpatialModelPsfTestCase(lsst.utils.tests.TestCase):
         self.assertImagesEqual(psf1.computeImage(psf1.getAveragePosition()),
                                psf2.computeImage(psf2.getAveragePosition()))
 
+    def testBadNormalizationRaises(self):
+        """Test that evaluating a model that's non-finite or negative before
+        normalization raises an exception.
+        """
+        self.setupDeterminer(self.exposure)
+        metadata = dafBase.PropertyList()
+
+        stars = self.starSelector.run(self.catalog, exposure=self.exposure)
+        psfCandidateList = self.makePsfCandidates.run(stars.sourceCat, exposure=self.exposure).psfCandidates
+        psf1, _ = self.psfDeterminer.determinePsf(self.exposure, psfCandidateList, metadata)
+        # Modifying the serialization data is a somewhat artificial but very
+        # effective way of forcing a bad pre-normalization.  It' not clear how
+        # much these states could actually occur outside of tests, but it's
+        # better to be defensive.
+        for corruption in ("compNaN", "compZero", "contextScaleZero", "compAllNegative"):
+            with self.subTest(corruption):
+                data = psf1.getSerializationData()
+                if corruption == "compNaN":
+                    data.comp[0] = np.nan
+                elif corruption == "compZero":
+                    data.comp[:] = 0.0
+                elif corruption == "contextScaleZero":
+                    data.context[0][1] = 0.0
+                else:
+                    # A strictly-negative model would normalize back to total
+                    # flux 1; only the pre-normalization sum is bad.
+                    data.comp[:] = -np.abs(data.comp[:]) - 1e-6
+                psf2 = PsfexPsf.fromSerializationData(data)
+                position = psf2.getAveragePosition()
+                with self.assertRaises(afwDetection.InvalidPsfError):
+                    psf2.computeKernelImage(position)
+                with self.assertRaises(afwDetection.InvalidPsfError):
+                    psf2.computeImage(position)
+
 
 class TestMemory(lsst.utils.tests.MemoryTestCase):
     pass
